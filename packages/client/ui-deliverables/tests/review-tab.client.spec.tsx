@@ -87,12 +87,12 @@ describe('review store', () => {
   it('seeds a tab on its first navigation, applies later ones, toggles views, and forgets', () => {
     const store = createReviewStore().create()
     store.actions.navigated(TAB, 1, 2)
-    expect(store.getSnapshot().byTab[TAB]).toEqual({ index: 2, split: true, wrap: false, navigated: 1 })
+    expect(store.getSnapshot().byTab[TAB]).toEqual({ index: 2, split: false, wrap: false, navigated: 1 })
     store.actions.toggledSplit(TAB)
     store.actions.toggledWrap(TAB)
     store.actions.selected(TAB, 0)
     store.actions.navigated(TAB, 2, 1)
-    expect(store.getSnapshot().byTab[TAB]).toEqual({ index: 1, split: false, wrap: true, navigated: 2 })
+    expect(store.getSnapshot().byTab[TAB]).toEqual({ index: 1, split: true, wrap: true, navigated: 2 })
     store.actions.forget(TAB)
     expect(store.getSnapshot().byTab[TAB]).toBeUndefined()
     expect(() => { store.actions.selected(TAB, 0) }).toThrow('no review state')
@@ -223,26 +223,30 @@ describe('ReviewTab', () => {
     expect(view.getByRole('button', { name: en['review.selectFile'] }).getAttribute('data-review-file')).toBe('src/app/main.ts')
     expect(injected.loadChangesDiff).toHaveBeenLastCalledWith('viewed', 5, 0)
     act(() => { diffs.state.set({ [changesDiffUrl(SESSION, 5, 0)]: text }) })
-    expect(view.container.querySelector('[data-review-view]')?.getAttribute('data-review-view')).toBe('split')
-    fireEvent.click(view.getByRole('button', { name: en['review.splitAria'] }))
+    expect(view.container.querySelector('[data-review-view]')?.getAttribute('data-review-view')).toBe('unified')
     const lines = [...view.container.querySelectorAll('[data-diff-line]')]
     expect(lines.map(line => line.getAttribute('data-diff-line'))).toEqual(['context', 'del', 'add', 'add', 'context', 'del', 'add', 'del'])
     expect(lines[1]?.textContent).toBe('2-b')
     expect(lines[4]?.textContent).toBe('34 d')
-    expect(view.container.querySelector('[data-review-view]')?.getAttribute('data-review-view')).toBe('unified')
+    fireEvent.click(view.getByRole('button', { name: en['review.splitAria'] }))
+    expect(view.container.querySelector('[data-review-view]')?.getAttribute('data-review-view')).toBe('split')
   })
 
-  it('draws the split view by default and wraps lines on request, and keeps both choices in the tab store', () => {
+  it('draws the unified view by default, switches to split and wraps lines on request, and keeps both choices in the tab store', () => {
     const summaries = new ChangesSummaryStore()
     summaries.state.set({ [SUMMARY_URL]: summary })
     const diffs = new ChangesDiffStore()
     diffs.state.set({ [changesDiffUrl(SESSION, 5, 0)]: text })
     const { view, store } = mount({ summaries, diffs })
     expect(store.getSnapshot().byTab[TAB]?.index).toBe(0)
-    expect(store.getSnapshot().byTab[TAB]?.split).toBe(true)
+    expect(store.getSnapshot().byTab[TAB]?.split).toBe(false)
     const body = view.container.querySelector('[data-review-view]')
-    expect(body?.getAttribute('data-review-view')).toBe('split')
+    expect(body?.getAttribute('data-review-view')).toBe('unified')
     expect(body?.hasAttribute('data-review-wrap')).toBe(false)
+    // Switching to the split view draws its columns and synchronizes their scrolling.
+    fireEvent.click(view.getByRole('button', { name: en['review.splitAria'] }))
+    expect(store.getSnapshot().byTab[TAB]?.split).toBe(true)
+    expect(view.container.querySelector('[data-review-view]')?.getAttribute('data-review-view')).toBe('split')
     // Without wrapping each side is its own column, so a long line scrolls within its side.
     const side = (name: string) => [...view.container.querySelectorAll(`[data-diff-side="${name}"] [data-diff-line]`)]
     expect(side('left').map(line => line.getAttribute('data-diff-line'))).toEqual(['context', 'del', 'add', 'context', 'del', 'del'])
